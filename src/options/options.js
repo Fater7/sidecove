@@ -12,7 +12,7 @@
  * - Provides real-time feedback for setting changes
  */
 
-import { Utils, normalizePinMatchHost, DEFAULT_DUPLICATE_TAB_IDLE_MINUTES } from '../shared/utils.js';
+import { Utils, normalizePinMatchHost } from '../shared/utils.js';
 import { LocalStorage } from '../shared/localstorage.js';
 import { Logger } from '../shared/logger.js';
 import {
@@ -86,18 +86,10 @@ function updateAutoArchiveIdleMinutesVisibility(forceEnabled) {
     input.disabled = !isEnabled;
 }
 
-function updateDuplicateTabsVisibility() {
-    const enabled = document.getElementById('mergeDuplicateTabsEnabled').checked;
-    document.getElementById('mergeDuplicateTabsIdleMinutesContainer').style.display = enabled ? '' : 'none';
-    document.getElementById('mergeDuplicateTabsIdleMinutes').disabled = !enabled;
-}
-
 // Function to save options to chrome.storage
 async function saveOptions() {
     const defaultSpaceNameSelect = document.getElementById('defaultSpaceName');
     const autoArchiveIdleMinutesInput = document.getElementById('autoArchiveIdleMinutes');
-    const mergeDuplicateTabsIdleMinutesInput = document.getElementById('mergeDuplicateTabsIdleMinutes');
-    if (!mergeDuplicateTabsIdleMinutesInput.disabled && !mergeDuplicateTabsIdleMinutesInput.reportValidity()) return;
     if (
         autoArchiveIdleMinutesInput &&
         !autoArchiveIdleMinutesInput.disabled &&
@@ -115,9 +107,6 @@ async function saveOptions() {
     const settings = {
         defaultSpaceName: defaultSpaceNameSelect?.value || 'Home',
         archiveAndClearEnabled: getCheckboxValue(document.getElementById('archiveAndClearEnabled'), false),
-        mergeDuplicateTabsEnabled: getCheckboxValue(document.getElementById('mergeDuplicateTabsEnabled'), true),
-        mergeDuplicateTabsIdleMinutes:
-            parseInt(mergeDuplicateTabsIdleMinutesInput.value, 10) || DEFAULT_DUPLICATE_TAB_IDLE_MINUTES,
         autoArchiveEnabled: getCheckboxValue(document.getElementById('autoArchiveEnabled'), false),
         autoArchiveIdleMinutes: parseInt(autoArchiveIdleMinutesInput?.value, 10) || 360,
         perSpacePinnedFavorites: getCheckboxValue(document.getElementById('perSpacePinnedFavorites'), false),
@@ -172,9 +161,6 @@ async function restoreOptions() {
 
     // Restore checkbox values
     setCheckboxValue(document.getElementById('archiveAndClearEnabled'), settings.archiveAndClearEnabled, false);
-    setCheckboxValue(document.getElementById('mergeDuplicateTabsEnabled'), settings.mergeDuplicateTabsEnabled, true);
-    document.getElementById('mergeDuplicateTabsIdleMinutes').value = settings.mergeDuplicateTabsIdleMinutes;
-    updateDuplicateTabsVisibility();
     setCheckboxValue(document.getElementById('autoArchiveEnabled'), settings.autoArchiveEnabled, false);
     setCheckboxValue(document.getElementById('perSpacePinnedFavorites'), settings.perSpacePinnedFavorites, false);
     setCheckboxValue(document.getElementById('syncTabGroups'), settings.syncTabGroups, false);
@@ -311,11 +297,6 @@ function setupAutoSave() {
         updateAutoArchiveIdleMinutesVisibility();
         saveOptions();
     });
-    addListenerIfExists('mergeDuplicateTabsEnabled', 'change', () => {
-        updateDuplicateTabsVisibility();
-        saveOptions();
-    });
-    addListenerIfExists('mergeDuplicateTabsIdleMinutes', 'input', debouncedSave);
     const autoArchiveCheckbox = addListenerIfExists('autoArchiveEnabled', 'change', () => {
         updateAutoArchiveIdleMinutesVisibility(autoArchiveCheckbox?.checked);
         saveOptions();

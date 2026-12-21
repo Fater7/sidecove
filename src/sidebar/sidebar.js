@@ -92,6 +92,7 @@ import {
     showMenu
 } from './dom-manager.js';
 import { createCloseFocus } from './features/close-tab/close-focus.js';
+import { dragUnit, expandDragItems, removeTabRow, renderTemporaryRows } from './features/duplicate-tabs/groups.js';
 import { displayedTabIds } from './features/close-tab/displayed-tabs.js';
 import { restoreAfterPick } from './features/close-tab/restore-after-pick.js';
 import { BookmarkUtils } from '../shared/bookmark-utils.js';
@@ -173,7 +174,7 @@ chrome.runtime.onMessage.addListener(message => {
 });
 
 function scheduleBookmarkRefresh() {
-    refreshCoordinator.invalidateBookmarks();
+    refreshCoordinator.invalidateView();
 }
 
 // Helper function to update bookmark for a tab
@@ -414,6 +415,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     chrome.tabs.onCreated.addListener(handleTabCreated);
     chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
         closeFocus.trackTab(tab);
+        // Navigation can change a group without changing any stored Space data.
+        // A pending render may also have read the old URL before the row existed.
+        if (changeInfo.url && tab.windowId === currentWindow.id && !tab.pinned) {
+            const row = spacesList.querySelector(`.space.active .temporary-tabs .tab[data-tab-id="${tabId}"]`);
+            if (spaceRenderTasks.has(activeSpaceId) || (row && row.dataset.url !== changeInfo.url)) {
+                refreshCoordinator.invalidateView();
+            }
+        }
         handleTabUpdate(tabId, changeInfo, tab);
         if (changeInfo.url || changeInfo.pinned !== undefined) updatePinnedFavicons();
     });
@@ -593,7 +602,7 @@ async function adoptStoredSpaces(next, { render = true } = {}) {
             .forEach(element => {
                 if (!owned.has(Number(element.dataset.tabId))) {
                     disposeEditorsInElement(element);
-                    element.remove();
+                    removeTabRow(element);
                 }
             });
         const previous = oldMetadata.get(space.id);
@@ -995,7 +1004,11 @@ async function handleSpaceSwitcherDrop(e) {
         const chip = spaceChipDropTarget(e.target, item);
         clearSpaceChipDropTargets();
         if (chip) {
-            await moveItemsToSpace(dragItemsFor(item).map(describeItem), chip.dataset.spaceId);
+            const rows = dragItemsFor(item);
+            const items = rows.map(describeItem);
+            // A Space appends in storage order. Preserve the group's top-to-bottom order.
+            if (singleDraggedGroup(item, rows) && (await Utils.getInvertTabOrder())) items.reverse();
+            await moveItemsToSpace(items, chip.dataset.spaceId);
             clearSelection();
             flashSpaceChip(chip.dataset.spaceId);
         }
@@ -1272,7 +1285,9 @@ function getDragAfterElementSwitcher(container, x) {
     });
 }
 
-const TAB_ROW_SELECTOR = ':scope > .tab:not(.dragging), :scope > .folder:not(.dragging)';
+const TAB_ROW_SELECTOR =
+    ':scope > .tab:not(.dragging, .drag-companion), :scope > .folder:not(.dragging), ' +
+    ':scope > .duplicate-tab-group:not(:has(> .dragging, > .drag-companion))';
 
 function getDragAfterElementTabs(container, y) {
     return getDragAfterElement(container, y, {
@@ -1290,7 +1305,11 @@ function setupTabDragHandlers(tabElement) {
         event.dataTransfer.effectAllowed = 'move';
         tabElement.classList.add('dragging');
         const carried = dragItemsFor(tabElement);
-        if (carried.length > 1) {
+        const group = singleDraggedGroup(tabElement, carried);
+        if (group) {
+            const rect = group.getBoundingClientRect();
+            event.dataTransfer.setDragImage?.(group, event.clientX - rect.left, event.clientY - rect.top);
+        } else if (carried.length > 1) {
             carried.forEach(el => el !== tabElement && el.classList.add('drag-companion'));
             const badge = document.createElement('div');
             badge.className = 'drag-count-badge';
@@ -1492,7 +1511,7 @@ async function createSpaceFromInactive(spaceName, tabToMove) {
         // Remove the tab's DOM element from the old space's UI
         const tabElementToRemove = document.querySelector(`[data-tab-id="${tabToMove.id}"]`);
         if (tabElementToRemove) {
-            tabElementToRemove.remove();
+            removeTabRow(tabElementToRemove);
         }
 
         spaces.push(space);
@@ -2155,7 +2174,13 @@ async function setupDragAndDrop(pinnedContainer, tempContainer) {
 
                 // Show where the drop lands: a line at that position and depth, and the folder it goes into.
                 const { before, placeholder } = dropPoint(targetContainer, e);
-                const landsAtEnd = dragItemsFor(draggingElement).length > 1 && container.dataset.tabType === 'pinned';
+                const carried = dragItemsFor(draggingElement);
+                const group = singleDraggedGroup(draggingElement, carried);
+                if (group?.parentElement === targetContainer && group.nextElementSibling === before) {
+                    hideAllDropIndicators();
+                    return;
+                }
+                const landsAtEnd = carried.length > 1 && container.dataset.tabType === 'pinned';
                 showFolderDropTarget(targetFolder?.closest('.folder') || null);
                 if (placeholder) {
                     placeholder.classList.add('drag-over');
@@ -2212,11 +2237,10 @@ async function setupDragAndDrop(pinnedContainer, tempContainer) {
                 const items = carried.map(describeItem);
                 let temporaryDisplayOrder = null;
                 if (container.dataset.tabType === 'temporary') {
-                    // Gather the open tabs at the drop point in selection order, then read the order before any await.
-                    placeAtDropPoint(container, draggingElement, e);
-                    const index = carried.indexOf(draggingElement);
-                    draggingElement.before(...carried.slice(0, index).filter(el => el.dataset.tabId));
-                    draggingElement.after(...carried.slice(index + 1).filter(el => el.dataset.tabId));
+                    // Move each frame once. Its rows stay together even when a middle row was grabbed.
+                    const { before } = dropPoint(container, e);
+                    const units = new Set(carried.filter(el => el.dataset.tabId).map(dragUnit));
+                    for (const unit of units) container.insertBefore(unit, before);
                     temporaryDisplayOrder = getTempSectionTabIds(container.closest('.space'));
                 }
                 await dropItemsInSection(
@@ -2725,7 +2749,7 @@ async function renderSpaceTabs(space, pinnedContainer, tempContainer) {
         pinnedFragment.appendChild(notice);
     }
 
-    const tempFragment = document.createDocumentFragment();
+    const temporaryRows = [];
     const unrepresentedBookmarkIds = space.spaceBookmarks.filter(id => !representedPinnedTabIds.has(id));
     const fallbackFavoriteIds = treeAvailable ? [] : unrepresentedBookmarkIds;
     const temporaryTabIds = [...new Set([...space.temporaryTabs, ...unrepresentedBookmarkIds])].filter(
@@ -2753,11 +2777,11 @@ async function renderSpaceTabs(space, pinnedContainer, tempContainer) {
             tabElement.addEventListener('contextmenu', blockUnavailableMutation, { capture: true });
             tabElement.addEventListener('dblclick', blockUnavailableMutation, { capture: true });
         }
-        tempFragment.appendChild(tabElement);
+        temporaryRows.push(tabElement);
     }
 
-    if (editorSessions.isActive()) {
-        refreshCoordinator.invalidateSpaces();
+    if (isDraggingTab || editorSessions.isActive()) {
+        refreshCoordinator.invalidateView();
         return false;
     }
 
@@ -2765,12 +2789,9 @@ async function renderSpaceTabs(space, pinnedContainer, tempContainer) {
         disposeEditorsInElement(el);
         el.remove();
     });
-    tempContainer.querySelectorAll('.tab').forEach(el => {
-        disposeEditorsInElement(el);
-        el.remove();
-    });
+    tempContainer.querySelectorAll('.tab').forEach(disposeEditorsInElement);
     pinnedContainer.appendChild(pinnedFragment);
-    tempContainer.appendChild(tempFragment);
+    renderTemporaryRows(tempContainer, temporaryRows);
     const spaceElement = pinnedContainer.closest('.space');
     if (spaceElement) spaceElement.dataset.bookmarkTreeUnavailable = treeAvailable ? 'false' : 'true';
     return true;
@@ -3585,8 +3606,13 @@ function handleSelectionClick(event, tabElement) {
 
 // Dragging a selected tab carries the whole selection with it.
 function dragItemsFor(draggingElement) {
-    if (selection.size > 1 && selection.has(itemKey(draggingElement))) return selectedItems();
-    return [draggingElement];
+    const multi = selection.size > 1 && selection.has(itemKey(draggingElement));
+    return expandDragItems(multi ? selectedItems() : [draggingElement]);
+}
+
+function singleDraggedGroup(row, carried) {
+    const group = row.closest('.duplicate-tab-group');
+    return group?.childElementCount === carried.length ? group : null;
 }
 
 const isFavoriteRow = element => Boolean(element.dataset.bookmarkId && element.closest('[data-tab-type="pinned"]'));
@@ -4013,7 +4039,7 @@ function handleTabUpdate(tabId, changeInfo, tab) {
                     saveSpaces();
                     editorSessions.dispose('tab', tabId);
                     disposeEditorsInElement(tabElement);
-                    tabElement.remove(); // Remove from space
+                    removeTabRow(tabElement);
                 } else if (!tabsMovingToChosenSpace.has(tabId)) {
                     moveTabToSpace(tabId, activeSpaceId, false /* pinned */);
                 }
@@ -4142,6 +4168,10 @@ const closeFocus = createCloseFocus({
 async function handleTabRemove(tabId) {
     Logger.log('Tab removed:', tabId);
     closeFocus.noteRemoval(tabId);
+    // The first row anchored the frame. The remaining rows may now belong lower down.
+    if (spacesList.querySelector(`.space.active .duplicate-tab-group > .tab:first-child[data-tab-id="${tabId}"]`)) {
+        refreshCoordinator.invalidateView();
+    }
     editorSessions.dispose('tab', tabId);
     await Utils.removePinnedTabState(tabId);
     // Get tab element before removing it
@@ -4185,7 +4215,7 @@ async function handleTabRemove(tabId) {
         } catch {
             tabElement.remove();
         }
-    } else tabElement.remove();
+    } else removeTabRow(tabElement);
 
     // Remove tab from spaces
     spaces.forEach(space => {
@@ -4405,81 +4435,11 @@ async function moveTabToSpace(tabId, spaceId, pinned = false, openerTabId = null
             else space.temporaryTabs.push(tabId);
         }
 
-        // 4. Update the UI (remove tab element from old section, create it in new section)
-        // Remove any existing DOM element for this tab
-        const oldTabElement = document.querySelector(`[data-tab-id="${tabId}"]`);
-        oldTabElement?.remove();
-
-        // Add a fresh tab element if needed
-        const spaceElement = document.querySelector(`[data-space-id="${spaceId}"]`);
-        if (spaceElement) {
-            const containerSelector = pinned ? '[data-tab-type="pinned"]' : '[data-tab-type="temporary"]';
-            const container = spaceElement.querySelector(containerSelector);
-
-            const chromeTab = await chrome.tabs.get(tabId);
-            if (chromeTab.windowId !== currentWindow.id) {
-                await saveSpaces();
-                return;
-            }
-            const tabElement = await createTabElement(chromeTab, pinned);
-            if (container.children.length > 1) {
-                if (openerTabId) {
-                    let tabs = container.querySelectorAll(`.tab`);
-                    const openerTabIndex = Array.from(tabs).findIndex(tab => tab.dataset.tabId == openerTabId);
-                    if (openerTabIndex + 1 < tabs.length) {
-                        const tabToInsertBefore = tabs[openerTabIndex + 1];
-                        container.insertBefore(tabElement, tabToInsertBefore);
-                    } else {
-                        container.appendChild(tabElement);
-                    }
-                } else {
-                    if (pinned) {
-                        // Add to the bottom after all existing elements
-                        container.appendChild(tabElement);
-                    } else {
-                        // Render temporary tabs in extension order
-                        const ownedTabs = await getOwnedTabs(spaceId);
-                        const currentTabIndex = ownedTabs.findIndex(t => t.id === tabId);
-
-                        if (currentTabIndex !== -1 && ownedTabs.length > 1) {
-                            // First, add the new tab element to the container so it can be found in the filter
-                            container.appendChild(tabElement);
-
-                            // Filter to only include tabs in the temporary container (including the new one)
-                            const tabsInContainer = ownedTabs.filter(t => {
-                                return container.querySelector(`[data-tab-id="${t.id}"]:not(.favorite-fallback)`);
-                            });
-
-                            // Apply invert order if enabled
-                            const invertTabOrder = await Utils.getInvertTabOrder();
-                            if (invertTabOrder) {
-                                tabsInContainer.reverse();
-                            }
-
-                            // Re-append all tabs in correct order (including the new one)
-                            tabsInContainer.forEach(t => {
-                                const el = container.querySelector(`[data-tab-id="${t.id}"]`);
-                                if (el) {
-                                    container.appendChild(el);
-                                }
-                            });
-                        } else {
-                            // Fallback: use simple insert logic
-                            const invertTabOrder = await Utils.getInvertTabOrder();
-                            if (invertTabOrder) {
-                                container.insertBefore(tabElement, container.firstChild);
-                            } else {
-                                container.appendChild(tabElement);
-                            }
-                        }
-                    }
-                }
-            } else {
-                container.appendChild(tabElement);
-            }
-        }
-
-        // 5. Save the updated spaces to storage
+        // Reuse the normal render path so a moved tab can join or leave a
+        // duplicate group without inserting a row inside another group.
+        const oldRow = spacesList.querySelector(`.tab[data-tab-id="${tabId}"]`);
+        if (oldRow) removeTabRow(oldRow);
+        if (spaceId === activeSpaceId) refreshCoordinator.invalidateView();
         saveSpaces();
     } finally {
         // Always release the processing lock, even on the early `space not found`

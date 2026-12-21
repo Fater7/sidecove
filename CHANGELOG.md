@@ -7,7 +7,7 @@
 - **Space headers.** Click the space name to collapse or expand favorites; rename from the options menu. Space icons are no longer shown.
 
 - **Folder renaming.** Rename folders from their right-click menu; double-clicking no longer opens the name editor.
-- **Duplicate tabs.** Automatic merging checks for exact-address duplicates in the same window and space every 10 minutes. It is on by default with a configurable idle time of 10 minutes.
+- **Duplicate tabs.** The sidebar groups tabs with the same exact address in each window and space. Drag any row to move the group. Each tab can still be opened or closed individually. Removed automatic duplicate cleanup and its settings.
 - **Interactive guide.** Find the guide in Settings. Installation, updates and reloads no longer open a guide tab.
 - **Archive and Clear.** Both controls and automatic archiving are off by default and can be enabled together in Settings.
 - **Trackpad space switching.** A long swipe and its momentum now switch spaces only once.

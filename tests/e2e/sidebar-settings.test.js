@@ -50,22 +50,8 @@ test('archive and Clear are hidden by default and follow the setting', async () 
     expect(await sidebar.$eval('.space.active .space-content', content => content.classList.contains('hidden'))).toBe(false);
 });
 
-test('duplicate merging is on by default and its idle time can be changed', async () => {
-    expect(await options.$eval('#mergeDuplicateTabsEnabled', input => input.checked)).toBe(true);
-    expect(await options.$eval('#mergeDuplicateTabsIdleMinutes', input => input.value)).toBe('10');
-    await options.$eval('#mergeDuplicateTabsEnabled', input => input.click());
-    expect(await options.$eval('#mergeDuplicateTabsIdleMinutes', input => input.disabled)).toBe(true);
-    await options.$eval('#mergeDuplicateTabsEnabled', input => input.click());
-    expect(await options.$eval('#mergeDuplicateTabsIdleMinutes', input => input.disabled)).toBe(false);
-    await options.$eval('#mergeDuplicateTabsIdleMinutes', input => {
-        input.value = '90';
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await options.waitForFunction(async () => (await chrome.storage.sync.get('mergeDuplicateTabsIdleMinutes')).mergeDuplicateTabsIdleMinutes === 90);
-    await options.reload();
-    expect(await options.$eval('#mergeDuplicateTabsEnabled', input => input.checked)).toBe(true);
-    expect(await options.$eval('#mergeDuplicateTabsIdleMinutes', input => input.value)).toBe('90');
-    await options.$eval('#mergeDuplicateTabsEnabled', input => input.click());
+test('there are no automatic duplicate closing settings', async () => {
+    expect(await options.$('[id^="mergeDuplicateTabs"]')).toBeNull();
 });
 
 test('folders expand and collapse without a hover arrow', async () => {

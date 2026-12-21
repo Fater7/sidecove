@@ -8,7 +8,7 @@ FaterSide 是 Sidecove 的自用 fork。用户操作 Chrome 原生侧栏中的�
 | --- | --- |
 | `manifest.json` | 扩展名称、权限、侧栏、设置页和快捷键 command；修改 command 名会影响用户绑定。 |
 | `src/sidebar.html`、`src/sidebar/sidebar.js` | 侧栏页面和入口：渲染 Space、标签页、文件夹、菜单，以及切换和拖拽事件。入口文件已有较多历史逻辑。 |
-| `src/sidebar/features/` | 已拆出的功能：`pinned-favorites`、`space-switch`、`tab-search`、`new-tab`、`close-tab`、`clean-all`、`color-overrides`。 |
+| `src/sidebar/features/` | 已拆出的功能：`pinned-favorites`、`space-switch`、`tab-search`、`new-tab`、`duplicate-tabs`、`close-tab`、`clean-all`、`color-overrides`。 |
 | `src/background/background.js` | MV3 Service Worker 入口；注册消息、快捷键、书签事件和后台任务。 |
 | `src/shared/space-store.js`、`space-client.js` | 前者在后台串行维护 Space；后者由其他上下文发送 `spaceStore` 消息。 |
 | `src/options.html`、`src/options/options.js` | 设置界面及保存；`src/shared/utils.js` 的 `getSettings()` 提供默认值。 |
@@ -34,7 +34,7 @@ FaterSide 是 Sidecove 的自用 fork。用户操作 Chrome 原生侧栏中的�
 - **书签文件夹与顺序**：`src/sidebar/space-bookmarks.js` 读取 Space 书签树；`src/sidebar/folder-policy.js` 管理文件夹操作规则；排序相关写入走 `src/background/bookmark-writer.js`。后台 `bookmark-events.js` 通知侧栏刷新；顶部 Favorites 也直接监听书签事件。
 - **设置**：`src/options.html` 添加控件、`src/options/options.js` 读写，`src/shared/utils.js` 设置默认值；按需在侧栏监听 `chrome.storage.onChanged`。搜索框的显示逻辑见 `src/sidebar/features/tab-search/visibility.js`。
 - **关闭、归档、撤销和新标签**：分别从 `src/sidebar/features/close-tab/`、`clean-all/`、`new-tab/` 和 `src/background/pending-clean.js`、`auto-archive.js` 开始。归档和 Clear 默认关闭，由设置共同控制。
-- **重复标签页合并**：`src/background/duplicate-tab-merge.js` 每 10 分钟检查同一窗口和 Space 内的完全相同网址，按设置的未访问时间处理。默认开启，闲置门槛默认 10 分钟。
+- **重复标签页分组**由 `src/shared/duplicate-tabs.js` 计算同一窗口和 Space 内普通标签的显示顺序，侧栏和切换快捷键共用。`src/sidebar/features/duplicate-tabs/` 渲染分组并处理整组拖动。分组不写入存储，也不自动关闭标签页。
 
 ## 验证与浏览器边界
 

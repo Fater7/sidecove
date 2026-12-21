@@ -19,16 +19,16 @@ export class RefreshCoordinator {
         this.maxRetries = maxRetries;
         this.scheduleFn = schedule;
         this.cancelFn = cancel;
-        this.bookmarkGeneration = 0;
-        this.handledBookmarkGeneration = 0;
+        this.viewGeneration = 0;
+        this.handledViewGeneration = 0;
         this.spacesDirty = false;
         this.running = false;
         this.timer = null;
         this.retryCount = 0;
     }
 
-    invalidateBookmarks() {
-        this.bookmarkGeneration++;
+    invalidateView() {
+        this.viewGeneration++;
         this.retryCount = 0;
         this.schedule();
     }
@@ -54,12 +54,12 @@ export class RefreshCoordinator {
 
     async drain() {
         if (this.running) return;
-        const hasBookmarkWork = this.bookmarkGeneration > this.handledBookmarkGeneration;
-        if (!hasBookmarkWork && !this.spacesDirty) return;
+        const hasViewWork = this.viewGeneration > this.handledViewGeneration;
+        if (!hasViewWork && !this.spacesDirty) return;
         if (this.isBusy()) return;
 
         this.running = true;
-        const generation = this.bookmarkGeneration;
+        const generation = this.viewGeneration;
         let failed = false;
         try {
             const next = await this.readSpaces();
@@ -67,12 +67,12 @@ export class RefreshCoordinator {
             const adoption = await this.adoptSpaces(next);
             if (this.isBusy() || adoption?.completed === false) return;
             const metadataNeedsRender = typeof adoption === 'object' ? adoption.needsRender : adoption;
-            if (metadataNeedsRender || generation > this.handledBookmarkGeneration) {
+            if (metadataNeedsRender || generation > this.handledViewGeneration) {
                 const renderCompleted = await this.render();
                 if (renderCompleted === false || this.isBusy()) return;
             }
             this.spacesDirty = false;
-            this.handledBookmarkGeneration = generation;
+            this.handledViewGeneration = generation;
             this.retryCount = 0;
         } catch (error) {
             failed = true;
@@ -86,6 +86,6 @@ export class RefreshCoordinator {
             this.running = false;
         }
 
-        if (!failed && (this.spacesDirty || this.bookmarkGeneration > this.handledBookmarkGeneration)) this.schedule();
+        if (!failed && (this.spacesDirty || this.viewGeneration > this.handledViewGeneration)) this.schedule();
     }
 }

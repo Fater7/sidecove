@@ -20,7 +20,6 @@ import { Logger } from './logger.js';
 
 const MAX_ARCHIVED_TABS = 100;
 const ARCHIVED_TABS_KEY = 'archivedTabs';
-export const DEFAULT_DUPLICATE_TAB_IDLE_MINUTES = 10;
 
 // Hosts whose pinned-tab URL key keeps the query string. Some apps use the query
 // string as the page's identity (e.g. localhost:6969/?focused=<chat id>, one
@@ -138,8 +137,6 @@ const Utils = {
         const defaultSettings = {
             defaultSpaceName: 'Home',
             archiveAndClearEnabled: false,
-            mergeDuplicateTabsEnabled: true,
-            mergeDuplicateTabsIdleMinutes: DEFAULT_DUPLICATE_TAB_IDLE_MINUTES,
             autoArchiveEnabled: false, // Default: disabled
             autoArchiveIdleMinutes: 360, // Default: 6 hours
             syncTabGroups: false,
@@ -418,9 +415,10 @@ const Utils = {
     // Navigate to adjacent tab within a space (next or previous), in the order the panel shows.
     _navigateTabInSpace: async function (tabId, sourceSpace, direction) {
         const currentTab = await chrome.tabs.get(tabId);
-        const openTabIds = new Set((await chrome.tabs.query({ windowId: currentTab.windowId })).map(t => t.id));
+        const tabs = await chrome.tabs.query({ windowId: currentTab.windowId });
+        const urlsById = new Map(tabs.map(t => [t.id, t.url || t.pendingUrl]));
         const invertTabOrder = await this.getInvertTabOrder();
-        const ordered = tabsInDisplayOrder(sourceSpace, { invertTabOrder, openTabIds });
+        const ordered = tabsInDisplayOrder(sourceSpace, { invertTabOrder, urlsById });
         const targetId = adjacentTabId(ordered, tabId, direction);
         if (targetId !== null) await chrome.tabs.update(targetId, { active: true });
     },
