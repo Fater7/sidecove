@@ -29,6 +29,40 @@ test('queries are ignored, including when only some copies have one or a fragmen
     );
 });
 
+test('code.byted.org groups merge request views by repository and number', () => {
+    const repo = 'https://code.byted.org/team/project';
+    const mr = `${repo}/merge_requests/42`;
+    const urls = [
+        `${mr}/changes?to_version=3&ck_commit_sha=abc`,
+        `${repo}/merge_requests/420`,
+        mr,
+        'https://code.byted.org/team/other/merge_requests/42',
+        `${mr}/commits/abc#file`,
+        'https://code.byted.org/other/project/merge_requests/42/changes',
+        `${mr}/`
+    ];
+    assert.deepEqual(
+        groupDuplicateTabs(urls.keys(), id => urls[id]),
+        [[0, 2, 4, 6], [1], [3], [5]]
+    );
+});
+
+test('the merge request rule leaves other hosts and non-MR paths alone', () => {
+    for (const base of [
+        'https://code.byted.org.example.com/team/project/merge_requests/42',
+        'https://code.byted.org/team/project/merge_requests/42draft',
+        'https://code.byted.org/team/project/issues/42',
+        'https://code.byted.org/team/project/blob/main/merge_requests/42',
+        'file://code.byted.org/team/project/merge_requests/42'
+    ]) {
+        const urls = [base, `${base}/changes`, `${base}#section`];
+        assert.deepEqual(
+            groupDuplicateTabs(urls, url => url),
+            urls.map(url => [url])
+        );
+    }
+});
+
 test('paths, fragments and schemes matter, and internal or unknown URLs never group', () => {
     const urls = [
         'https://a.test/',

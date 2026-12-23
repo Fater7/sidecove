@@ -7,7 +7,8 @@
 - **Space headers.** Click the space name to collapse or expand favorites; rename from the options menu. Space icons are no longer shown.
 
 - **Folder renaming.** Rename folders from their right-click menu; double-clicking no longer opens the name editor.
-- **Duplicate tabs.** The sidebar groups matching addresses in each window and space, ignoring query parameters while keeping different URL fragments separate. Drag any row to move the group. Each tab can still be opened or closed individually. Removed automatic duplicate cleanup and its settings.
+- **Duplicate tabs.** The sidebar groups matching addresses in each window and space, ignoring query parameters while keeping different URL fragments separate by default. Drag any row to move the group. Each tab can still be opened or closed individually. Removed automatic duplicate cleanup and its settings.
+- **Merge requests.** On `code.byted.org`, the sidebar groups all views of the same merge request by repository and number, including links to individual changes and comments.
 - **Interactive guide.** Find the guide in Settings. Installation, updates and reloads no longer open a guide tab.
 - **Archive and Clear.** Both controls and automatic archiving are off by default and can be enabled together in Settings.
 - **Trackpad space switching.** A long swipe and its momentum now switch spaces only once.

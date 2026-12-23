@@ -28,7 +28,7 @@ Sidecove is an independent project, not affiliated with or endorsed by The Brows
 - A shortcut for the most recently used tab in the current space, like Arc's Ctrl+Tab (assign a key at `chrome://extensions/shortcuts`; Chrome keeps Ctrl+Tab for itself)
 - A new tab you leave empty closes by itself, as in Arc (turn it off at **Settings → Close new tabs you leave empty**)
 - Optional archive and "↓ Clear" with Undo, off by default
-- Web and file tabs in the same space and window appear together when their addresses match apart from query parameters. Drag them together or close tabs individually.
+- Web and file tabs in the same space and window appear together when their addresses match apart from query parameters. On `code.byted.org`, all views of the same merge request appear together. Drag the group or close tabs individually.
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
