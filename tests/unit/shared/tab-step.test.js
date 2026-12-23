@@ -40,7 +40,7 @@ test('there is nowhere to go from a tab outside the list or when it is the only 
 
 test('shortcuts follow grouped rows in both directions without grouping favorites or other windows', () => {
     const urlsById = open([1, 3, 4, 5]);
-    for (const id of [1, 3, 5]) urlsById.set(id, 'https://example.test/same');
+    for (const id of [1, 3, 5]) urlsById.set(id, `https://example.test/same?version=${id}`);
     const forward = tabsInDisplayOrder(space, { urlsById });
     assert.deepEqual(forward, [1, 3, 5, 4]);
     assert.deepEqual(tabsInDisplayOrder(space, { invertTabOrder: true, urlsById }), [1, 5, 3, 4]);

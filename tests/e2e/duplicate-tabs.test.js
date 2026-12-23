@@ -66,15 +66,16 @@ test('opening, navigating and closing a single tab updates groups without an ala
     await sidebar.evaluate(() =>
         chrome.storage.sync.set({ mergeDuplicateTabsEnabled: true, mergeDuplicateTabsIdleMinutes: 1 })
     );
-    const [first, other, last] = await openTabs('/one', '/one?q=1', '/one');
+    const [first, other, last] = await openTabs('/one?version=4', '/other', '/one?version=8&file=a%2Fb');
     await expectRows([[last, first], other]);
     expect(await sidebar.evaluate(() => chrome.alarms.get('mergeDuplicateTabs'))).toBeUndefined();
-    await sidebar.evaluate((id, url) => chrome.tabs.update(id, { url }), last, base + '/one#part');
+    await sidebar.evaluate((id, url) => chrome.tabs.update(id, { url }), last, base + '/one?version=8&file=a%2Fb#part');
     await expectRows([last, other, first]);
     await sidebar.evaluate((id, url) => chrome.tabs.update(id, { url }), last, base + '/one');
     await expectRows([[last, first], other]);
     await sidebar.$eval(row(first), el => el.click());
     await sidebar.waitForFunction(async id => (await chrome.tabs.get(id)).active, { polling: 50 }, first);
+    expect(await sidebar.evaluate(async id => (await chrome.tabs.get(id)).url, first)).toBe(base + '/one?version=4');
     await sidebar.evaluate(() => chrome.runtime.sendMessage({ command: 'stepTabInSpace', direction: 'prev' }));
     await sidebar.waitForFunction(async id => (await chrome.tabs.get(id)).active, { polling: 50, timeout: 5000 }, last);
     await sidebar.bringToFront();
@@ -100,7 +101,7 @@ async function drag(sourceId, targetId) {
 }
 
 test('adjacent groups move intact and other tabs land outside the target group', async () => {
-    const [a1, b1, single, a2, b2] = await openTabs('/a', '/b', '/single', '/a', '/b');
+    const [a1, b1, single, a2, b2] = await openTabs('/a?v=1', '/b', '/single', '/a?v=2', '/b');
     await expectRows([[b2, b1], [a2, a1], single]);
     const frame = await sidebar.$eval(`${list} .duplicate-tab-group + .duplicate-tab-group`, group => ({
         gap: group.getBoundingClientRect().top - group.previousElementSibling.getBoundingClientRect().bottom,
